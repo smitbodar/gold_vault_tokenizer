@@ -543,8 +543,8 @@ button {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 118px;
-  height: 118px;
+  width: 134px;
+  height: 134px;
   border-radius: 50%;
   background: linear-gradient(145deg, rgba(240, 207, 142, 0.96), rgba(197, 141, 47, 0.92));
   color: #1f1707;
