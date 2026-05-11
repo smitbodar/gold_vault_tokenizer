@@ -1,0 +1,1536 @@
+FULL PROJECT BUILD EXPLANATION
+Gold Vault Tokenizer
+
+1. WHAT THIS DOCUMENT IS
+
+This is not the README.
+
+This file is a full build diary and system explanation for the Gold Vault Tokenizer project. It explains:
+
+- what the project is supposed to do
+- how the architecture was chosen
+- in what sequence the project was built
+- what changed in between while building
+- what every important source file is for
+- what the important functions do
+- why those functions were required
+- what was verified
+- what is still expected from you when you want to run or deploy it
+
+Important note:
+This document focuses on the files that were intentionally created or changed as part of building the project. It does not try to explain every file inside node_modules because those are third-party dependency files downloaded from npm, not files written for this project.
+
+It also does not fully document generated build output files like dist bundles line by line, because those are machine-generated outputs from the source code. They are mentioned later, but the main focus is the human-authored project files.
+
+
+2. PROJECT GOAL IN SIMPLE WORDS
+
+The project idea was:
+
+- build a modern frontend and backend
+- let the user connect a wallet
+- let the user deposit stablecoins such as USDC or USDT
+- give the user a custom gold-related token in return
+- make that token represent a small fraction of gold
+- make buy and sell values depend on real gold market price
+- show the user current token balance and current portfolio value
+- when buying, transfer the token to the user
+- when selling, burn or redeem the gold token and give stablecoins back
+
+Then one more important requirement was added:
+
+- use the ERC-4626 standard
+
+That requirement changed the architecture in an important way.
+
+
+3. MAIN ARCHITECTURE DECISION
+
+At first, there were multiple possible ways to build the system.
+
+One possible design was:
+
+- custom token contract
+- separate vault contract
+- backend signed quotes
+- mint and burn logic controlled by a manager contract
+
+But after the ERC-4626 requirement was stated, the design was changed to a vault-first architecture.
+
+The final logic became:
+
+- VAUR is the share token of an ERC-4626 vault
+- USDC is the canonical vault asset
+- gold price determines how many shares a user gets for a given stablecoin amount
+- the backend fetches live gold price and can push it on-chain through an oracle
+- USDT support is handled through a router adapter because ERC-4626 itself expects one underlying asset, not two
+
+In simple terms:
+
+- USDC goes directly into the vault
+- USDT goes through an adapter contract
+- the vault price is based on gold
+- the user receives VAUR, which is the tokenized gold exposure
+
+
+4. HIGH LEVEL SYSTEM MAP
+
+The project is split into 3 main layers:
+
+4.1 Smart contracts
+
+- GoldPriceOracle.sol
+- VaultAurum4626.sol
+- StablecoinRouter.sol
+- mock tokens for local testing
+
+4.2 Backend
+
+- Express API
+- gold price fetching
+- quote calculation
+- optional oracle sync
+- portfolio reading from chain
+
+4.3 Frontend
+
+- React + Vite app
+- wallet connect
+- multi-page product shell
+- trade page
+- portfolio page
+- vault explanation page
+- live pricing cards
+
+
+5. BUILD HISTORY IN THE ORDER IT HAPPENED
+
+PHASE 0: WORKSPACE DISCOVERY
+
+The workspace was checked first.
+It turned out the project directory was effectively empty.
+
+That meant the project had to be scaffolded from scratch rather than modifying an existing codebase.
+
+
+PHASE 1: ROOT MONOREPO SETUP
+
+The first step was creating a root workspace structure so the frontend, backend, and contracts could live together cleanly.
+
+Created first:
+
+- .gitignore
+- package.json
+
+Why this was needed:
+
+- .gitignore prevents committed noise like node_modules, build output, and cache files
+- root package.json created npm workspaces so one repo can manage frontend, backend, and contracts together
+
+
+PHASE 2: SMART CONTRACT PACKAGE
+
+The contract package was created next because the business logic depends on the on-chain design.
+
+Initial contract package created:
+
+- packages/contracts/package.json
+- packages/contracts/.env.example
+- packages/contracts/hardhat.config.js
+- packages/contracts/contracts/GoldPriceOracle.sol
+- packages/contracts/contracts/VaultAurum4626.sol
+- packages/contracts/contracts/StablecoinRouter.sol
+- packages/contracts/contracts/mocks/MockUSDC.sol
+- packages/contracts/contracts/mocks/MockUSDT.sol
+- packages/contracts/scripts/deploy.js
+- packages/contracts/test/GoldVault.test.js
+
+Why contracts were built before backend/frontend:
+
+- the frontend needs to know what contract methods exist
+- the backend quote model needs to match the contract math
+- ERC-4626 logic determines the whole trading flow
+
+
+PHASE 3: BACKEND API
+
+After the contract math was decided, the backend was created.
+
+Files created:
+
+- apps/backend/package.json
+- apps/backend/.env.example
+- apps/backend/src/config.js
+- apps/backend/src/index.js
+- apps/backend/src/lib/abis.js
+- apps/backend/src/lib/quoteEngine.js
+- apps/backend/src/lib/priceService.js
+- apps/backend/src/lib/chain.js
+- apps/backend/src/routes/health.js
+- apps/backend/src/routes/market.js
+- apps/backend/src/routes/portfolio.js
+- apps/backend/src/routes/oracle.js
+
+Why backend came next:
+
+- the frontend needed a live price/quote source
+- the oracle needed a relay/update path
+- the portfolio view needed a place to gather chain + pricing data
+
+
+PHASE 4: FIRST FRONTEND VERSION
+
+The first frontend pass was a modern single-page dashboard.
+
+Files created:
+
+- apps/frontend/package.json
+- apps/frontend/.env.example
+- apps/frontend/index.html
+- apps/frontend/vite.config.js
+- apps/frontend/src/main.jsx
+- apps/frontend/src/config.js
+- apps/frontend/src/lib/formatters.js
+- apps/frontend/src/abis/VaultAurum4626.json
+- apps/frontend/src/abis/StablecoinRouter.json
+- apps/frontend/src/abis/ERC20.json
+- apps/frontend/src/components/Header.jsx
+- apps/frontend/src/components/HeroCard.jsx
+- apps/frontend/src/components/TradePanel.jsx
+- apps/frontend/src/components/PortfolioPanel.jsx
+- apps/frontend/src/components/MarketPanel.jsx
+- apps/frontend/src/components/StepsPanel.jsx
+- apps/frontend/src/App.jsx
+- apps/frontend/src/index.css
+
+Why this version existed:
+
+- it proved the flows could be connected end to end
+- it let the user see the product early
+- it connected wallet, quotes, balances, and trading actions in one place
+
+
+PHASE 5: PROJECT DOCUMENTATION
+
+After the main source was scaffolded, the normal README was added.
+
+Created:
+
+- README.md
+
+Why:
+
+- explain setup
+- explain project architecture
+- explain ERC-4626 design
+- explain run commands
+
+
+PHASE 6: VERIFICATION AND FIXES
+
+After building the first full version, the project was verified.
+
+What was checked:
+
+- npm install
+- frontend build
+- contract tests
+- backend syntax
+
+Problems found and fixed during verification:
+
+1. Hardhat latest ESM/toolbox confusion
+
+Problem:
+- latest Hardhat/toolbox combination was not working cleanly
+
+Fix:
+- pinned contract toolchain to Hardhat 2.28.x and @nomicfoundation/hardhat-toolbox 6.1.2
+
+Why this mattered:
+- without this, tests and compile flow were unstable
+
+2. Cancun opcode issue
+
+Problem:
+- current OpenZeppelin contracts used mcopy, which required Cancun EVM compatibility
+
+Fix:
+- set evmVersion: "cancun" in hardhat.config.js
+
+Why this mattered:
+- compile would fail otherwise
+
+3. Test syntax issue
+
+Problem:
+- GoldVault.test.js had a missing closing line for the describe block
+
+Fix:
+- closed the describe block correctly
+
+Why this mattered:
+- tests could not run until syntax was valid
+
+After these fixes:
+
+- contract tests passed
+- frontend build passed
+- backend syntax check passed
+
+
+PHASE 7: FRONTEND REDESIGN TO MULTI-PAGE PRODUCT
+
+Later, the frontend requirement changed.
+The UI was no longer supposed to feel like one crowded page.
+
+New request:
+
+- create multiple pages for different functionality
+- make it feel deployable like a real-world product
+- use stronger fonts, not slim fonts
+
+So the frontend was redesigned.
+
+Changes made:
+
+- replaced single-page layout with routed multi-page structure
+- added Overview page
+- added Trade page
+- added Portfolio page
+- added Vault page
+- changed fonts to heavier, stronger typography
+- redesigned header/navigation
+- redesigned main visual identity
+- kept core wallet/trading logic underneath
+
+Additional files added during redesign:
+
+- apps/frontend/src/components/MetricTicker.jsx
+- apps/frontend/src/pages/OverviewPage.jsx
+- apps/frontend/src/pages/TradePage.jsx
+- apps/frontend/src/pages/PortfolioPage.jsx
+- apps/frontend/src/pages/VaultPage.jsx
+
+Updated during redesign:
+
+- apps/frontend/package.json
+- apps/frontend/src/App.jsx
+- apps/frontend/src/components/Header.jsx
+- apps/frontend/src/components/HeroCard.jsx
+- apps/frontend/src/components/TradePanel.jsx
+- apps/frontend/src/components/PortfolioPanel.jsx
+- apps/frontend/src/components/MarketPanel.jsx
+- apps/frontend/src/components/StepsPanel.jsx
+- apps/frontend/src/index.css
+
+
+6. IMPORTANT CHANGE REQUESTS THAT ALTERED THE DIRECTION
+
+The project did not stay fixed from the first idea. These were the biggest direction changes:
+
+6.1 ERC-4626 requirement
+
+This was the single biggest architecture change.
+
+Before that requirement, the product could have been built as:
+
+- a normal custom ERC20 gold token
+- a separate buy/sell controller
+
+After ERC-4626 was required, the best design became:
+
+- make the gold exposure token also be the ERC-4626 share token
+- use one canonical stablecoin as underlying asset
+- use adapter logic for the second stablecoin
+
+This is why USDC became the vault asset and USDT became router-based.
+
+6.2 UI from single page to multi-page
+
+The first UI solved functionality.
+The later request solved product feel.
+
+The redesign changed the app from:
+
+- one dashboard page
+
+to:
+
+- a routed application with distinct sections for overview, trading, portfolio, and vault understanding
+
+6.3 Typography change
+
+The first font combination was more elegant and lighter.
+Later feedback wanted stronger, less slim, more substantial typography.
+
+So the frontend was changed to a heavier type direction.
+
+
+7. COMPLETE SOURCE FILE EXPLANATION IN BUILD SEQUENCE
+
+This section explains each authored file in simple language.
+
+ROOT LEVEL FILES
+
+7.1 .gitignore
+
+Purpose:
+- prevents unnecessary or generated files from being committed
+
+Why needed:
+- node_modules, dist, artifacts, caches, env files, and build outputs should not usually be committed
+
+
+7.2 package.json
+
+Purpose:
+- root workspace controller
+
+Why needed:
+- the repo contains multiple packages
+- npm workspaces let one install command manage all sub-projects
+
+Important scripts:
+- dev:frontend -> runs frontend dev server
+- dev:backend -> runs backend dev server
+- build:frontend -> creates frontend production build
+- start:backend -> runs backend server normally
+- compile:contracts -> compiles contracts
+- test:contracts -> runs contract tests
+
+
+7.3 package-lock.json
+
+Purpose:
+- exact dependency lockfile
+
+Why needed:
+- captures exact installed dependency tree
+- helps make installs more reproducible
+
+Important note:
+- this was generated by npm, not hand-written
+
+
+7.4 README.md
+
+Purpose:
+- short project documentation for setup and overview
+
+Why needed:
+- fast onboarding
+- explains run flow
+- explains ERC-4626 design in a short form
+
+
+CONTRACT PACKAGE FILES
+
+7.5 packages/contracts/package.json
+
+Purpose:
+- contract workspace manifest
+
+Why needed:
+- defines contract compile/test/deploy scripts
+- keeps contract dependencies separate from frontend/backend dependencies
+
+Important dependency decision:
+- Hardhat pinned to compatible 2.28.x line
+- hardhat-toolbox pinned to 6.1.2
+- OpenZeppelin used for secure base contracts
+
+
+7.6 packages/contracts/.env.example
+
+Purpose:
+- template for deployer and network values
+
+Why needed:
+- deployment and oracle update flows need external secrets and RPC URLs
+
+Values included:
+- SEPOLIA_RPC_URL
+- DEPLOYER_PRIVATE_KEY
+- INITIAL_XAU_USD
+
+
+7.7 packages/contracts/hardhat.config.js
+
+Purpose:
+- Hardhat compile/test/network configuration
+
+Why needed:
+- tells Hardhat how to compile Solidity and what network settings to use
+
+Important settings:
+- Solidity version 0.8.28
+- optimizer enabled
+- Cancun EVM target
+- optional sepolia network config if env vars are present
+
+Why Cancun was required:
+- current OpenZeppelin release used instructions that require Cancun compatibility
+
+
+7.8 packages/contracts/contracts/GoldPriceOracle.sol
+
+Purpose:
+- stores gold price on-chain
+
+Why needed:
+- the vault must know gold price in order to convert stablecoin assets into gold-mapped shares
+
+Main pieces:
+- DECIMALS constant
+- Snapshot struct
+- _snapshot storage
+- PriceUpdated event
+- InvalidPrice error
+
+Functions:
+
+- constructor(address initialOwner, uint256 initialPrice)
+  Why needed:
+  sets the owner and stores an initial valid gold price so the oracle is usable immediately
+
+- setPrice(uint256 xauUsd)
+  Why needed:
+  allows the authorized owner to update the gold price later
+
+- latestPrice()
+  Why needed:
+  simple getter used by the vault to read current gold price
+
+- snapshotData()
+  Why needed:
+  returns both price and timestamp for richer inspection
+
+- latestRoundData()
+  Why needed:
+  gives a Chainlink-like shape so tooling or integrations can read it in a familiar format
+
+- _setPrice(uint256 xauUsd)
+  Why needed:
+  internal shared logic so constructor and setPrice use the same validation and storage path
+
+
+7.9 packages/contracts/contracts/VaultAurum4626.sol
+
+Purpose:
+- the central ERC-4626 vault contract
+- also the VAUR share token
+
+Why needed:
+- this is the core of the tokenized gold system
+- users deposit canonical stablecoin and receive VAUR shares
+
+Main idea:
+- the vault asset is USDC
+- the shares are VAUR
+- 1 VAUR represents 0.01 grams of gold exposure
+- conversions depend on live gold price from oracle
+
+Important state/constants:
+- PRICE_DECIMALS
+- SHARE_GOLD_GRAMS
+- TROY_OUNCE_GRAMS
+- goldOracle
+- _assetTokenDecimals
+- _assetScale
+
+Functions:
+
+- constructor(IERC20 asset_, GoldPriceOracle oracle_)
+  Why needed:
+  connects the vault to its stablecoin asset and gold oracle, and sets share token name/symbol
+
+- totalAssets()
+  Why needed:
+  returns the current vault liability value in asset terms using the gold-based conversion model
+
+- goldPrice()
+  Why needed:
+  convenience getter so the app or other contracts can inspect current oracle value
+
+- availableLiquidity()
+  Why needed:
+  shows how much actual underlying stablecoin is sitting in the vault for redemptions
+
+- coverageRatioBps()
+  Why needed:
+  measures liquidity compared to total current liabilities and helps the UI show vault health
+
+- maxWithdraw(address owner)
+  Why needed:
+  limits withdraw capability by actual available liquidity, not just theoretical share value
+
+- maxRedeem(address owner)
+  Why needed:
+  limits redeem capability by liquidity-constrained redeemable share amount
+
+- shareGoldWeight()
+  Why needed:
+  exposes the gold weight represented by one share
+
+- _convertToShares(uint256 assets, Math.Rounding rounding)
+  Why needed:
+  custom ERC-4626 conversion logic from stablecoin amount to VAUR shares using gold price
+
+- _convertToAssets(uint256 shares, Math.Rounding rounding)
+  Why needed:
+  inverse conversion from VAUR shares back to stablecoin amount
+
+- _assetsPerFullShare(Math.Rounding rounding)
+  Why needed:
+  internal helper that calculates the stablecoin value of one full VAUR share
+
+- _decimalsOffset()
+  Why needed:
+  allows 18-decimal share precision even though the underlying stablecoin may use fewer decimals
+
+
+7.10 packages/contracts/contracts/StablecoinRouter.sol
+
+Purpose:
+- adapter contract that makes USDT usable with a USDC-based vault
+
+Why needed:
+- ERC-4626 expects one underlying asset
+- the product still wanted both USDC and USDT
+- this router bridges that gap
+
+Main state:
+- usdt
+- usdc
+- vault
+- decimal trackers for both tokens
+
+Functions:
+
+- constructor(IERC20 usdt_, IERC20 usdc_, VaultAurum4626 vault_, address initialOwner)
+  Why needed:
+  wires the router to both stablecoins and the vault, and pre-approves USDC into the vault
+
+- previewBuyWithUSDT(uint256 usdtAmount)
+  Why needed:
+  lets UI or callers estimate how many shares a USDT trade would mint
+
+- previewSellToUSDT(uint256 shareAmount)
+  Why needed:
+  lets UI or callers estimate how much USDT a sell would return
+
+- buyWithUSDT(uint256 usdtAmount, address receiver)
+  Why needed:
+  accepts USDT, normalizes amount, deposits value into vault, and mints VAUR to receiver
+
+- sellToUSDT(uint256 shareAmount, address receiver)
+  Why needed:
+  accepts VAUR shares, redeems underlying value from vault, converts output to USDT scale, and transfers USDT out
+
+- routerBuffers()
+  Why needed:
+  shows how much USDT and USDC the router currently holds
+
+- rescueToken(IERC20 token, address to, uint256 amount)
+  Why needed:
+  owner recovery utility in case tokens need to be moved manually
+
+- _normalizeAmount(uint256 amount, uint8 fromDecimals, uint8 toDecimals)
+  Why needed:
+  internal helper for converting between token decimal systems
+
+
+7.11 packages/contracts/contracts/mocks/MockUSDC.sol
+
+Purpose:
+- local/mock USDC token
+
+Why needed:
+- tests and local deployment need a mintable stablecoin
+
+Functions:
+- decimals()
+- mint(address to, uint256 amount)
+
+
+7.12 packages/contracts/contracts/mocks/MockUSDT.sol
+
+Purpose:
+- local/mock USDT token
+
+Why needed:
+- same reason as mock USDC, but for USDT route testing
+
+Functions:
+- decimals()
+- mint(address to, uint256 amount)
+
+
+7.13 packages/contracts/scripts/deploy.js
+
+Purpose:
+- sample deployment script
+
+Why needed:
+- gives a straight path for deploying the local demo stack
+
+What it does:
+- deploys mock USDC
+- deploys mock USDT
+- deploys oracle
+- deploys vault
+- deploys router
+- mints demo liquidity to deployer and router
+
+Main function:
+- main()
+  Why needed:
+  Hardhat script entrypoint that coordinates the full deployment flow
+
+
+7.14 packages/contracts/test/GoldVault.test.js
+
+Purpose:
+- verifies the main contract flows
+
+Why needed:
+- proves core behavior works before frontend interaction
+
+Functions/tests:
+
+- deployFixture()
+  Why needed:
+  reusable setup that deploys all required contracts and seeds balances
+
+- "mints VAUR shares from a direct USDC deposit"
+  Why needed:
+  verifies direct ERC-4626 buy path
+
+- "routes USDT into the ERC4626 vault and returns USDT on sell"
+  Why needed:
+  verifies adapter path works in both directions
+
+
+BACKEND FILES
+
+7.15 apps/backend/package.json
+
+Purpose:
+- backend workspace manifest
+
+Why needed:
+- declares Express server dependencies and scripts
+
+
+7.16 apps/backend/.env.example
+
+Purpose:
+- template for backend runtime configuration
+
+Why needed:
+- backend needs API URL, RPC values, contract addresses, and optional oracle relay secrets
+
+
+7.17 apps/backend/src/config.js
+
+Purpose:
+- central backend configuration loader
+
+Why needed:
+- avoids scattering process.env access across many files
+
+What it stores:
+- app name
+- port
+- CORS origin
+- RPC URL
+- contract addresses
+- oracle keys
+- gold API URL
+- fallback price
+- token metadata
+
+
+7.18 apps/backend/src/index.js
+
+Purpose:
+- backend application entrypoint
+
+Why needed:
+- starts Express
+- mounts routes
+- installs middleware
+
+Main logic:
+- create Express app
+- enable CORS
+- enable JSON parsing
+- mount health, market, oracle, portfolio routes
+- define final error handler
+- listen on configured port
+
+
+7.19 apps/backend/src/lib/abis.js
+
+Purpose:
+- stores minimal ABIs needed by backend
+
+Why needed:
+- backend only needs a small subset of contract methods, not full artifacts
+
+Why minimal ABIs are good:
+- smaller
+- clearer
+- enough for read and write operations used in backend
+
+
+7.20 apps/backend/src/lib/quoteEngine.js
+
+Purpose:
+- recreates the same value math used by the vault so the backend can generate quotes
+
+Why needed:
+- the frontend needs human-readable buy/sell previews before transactions
+- quote logic should match vault logic closely
+
+Important constants:
+- PRICE_DECIMALS
+- SHARE_DECIMALS
+- SHARE_GOLD_GRAMS
+- TROY_OUNCE_GRAMS
+
+Functions:
+
+- goldPriceToOracleUnits(priceUsd)
+  Why needed:
+  converts normal USD price into 8-decimal oracle units
+
+- assetsPerFullShare(priceOracleUnits, assetDecimals)
+  Why needed:
+  calculates how much stablecoin one full VAUR share is worth
+
+- convertAssetsToShares(assetUnits, priceOracleUnits, assetDecimals)
+  Why needed:
+  stablecoin input -> share output math
+
+- convertSharesToAssets(shareUnits, priceOracleUnits, assetDecimals)
+  Why needed:
+  share input -> stablecoin output math
+
+- shareGoldWeight(shareUnits)
+  Why needed:
+  lets API show how much gold a share amount represents
+
+- buildBuyQuote(...)
+  Why needed:
+  creates a frontend-ready buy quote object
+
+- buildSellQuote(...)
+  Why needed:
+  creates a frontend-ready sell quote object
+
+
+7.21 apps/backend/src/lib/priceService.js
+
+Purpose:
+- fetches live gold spot price
+
+Why needed:
+- the project depends on real gold pricing instead of hardcoded values
+
+Functions:
+
+- fetchGoldSpotPrice()
+  Why needed:
+  requests external gold API price, validates response, and falls back to a configured price if the API fails
+
+Why fallback exists:
+- the app should not completely die if price API is temporarily unavailable
+
+
+7.22 apps/backend/src/lib/chain.js
+
+Purpose:
+- backend blockchain integration utilities
+
+Why needed:
+- backend must read portfolio data and optionally update the oracle
+
+Functions:
+
+- getProvider()
+  Why needed:
+  lazy-creates and caches RPC provider
+
+- getContracts()
+  Why needed:
+  builds contract instances only when RPC and addresses are configured
+
+- readPortfolio(address)
+  Why needed:
+  returns wallet balances and vault metrics in one backend response
+
+- syncOraclePrice()
+  Why needed:
+  fetches off-chain gold price, converts it to oracle units, and writes it on-chain
+
+
+7.23 apps/backend/src/routes/health.js
+
+Purpose:
+- simple API health endpoint
+
+Why needed:
+- easy monitoring and quick test that backend is alive
+
+
+7.24 apps/backend/src/routes/market.js
+
+Purpose:
+- serves market and quote data
+
+Why needed:
+- frontend should not have to compute all market logic on its own
+
+Routes:
+
+- GET /spot
+  Why needed:
+  gives frontend the current gold market data and current VAUR price
+
+- GET /quote
+  Why needed:
+  gives frontend buy or sell quote for a specific amount
+
+
+7.25 apps/backend/src/routes/portfolio.js
+
+Purpose:
+- portfolio API endpoint
+
+Why needed:
+- gives frontend one endpoint to fetch wallet portfolio plus market context
+
+Route:
+- GET /:address
+
+
+7.26 apps/backend/src/routes/oracle.js
+
+Purpose:
+- protected oracle update endpoint
+
+Why needed:
+- backend can be used as a controlled service for pushing fresh gold price on-chain
+
+Route:
+- POST /sync
+
+Security detail:
+- requires x-oracle-sync-key header
+
+
+FRONTEND FILES
+
+7.27 apps/frontend/package.json
+
+Purpose:
+- frontend workspace manifest
+
+Why needed:
+- defines Vite scripts and frontend dependencies
+
+Important later change:
+- react-router-dom was added during the multi-page redesign
+
+
+7.28 apps/frontend/.env.example
+
+Purpose:
+- template for frontend runtime config
+
+Why needed:
+- frontend needs backend URL and contract addresses
+
+Important variables:
+- VITE_API_URL
+- VITE_VAULT_ADDRESS
+- VITE_ROUTER_ADDRESS
+- VITE_USDC_ADDRESS
+- VITE_USDT_ADDRESS
+- VITE_CHAIN_NAME
+
+
+7.29 apps/frontend/index.html
+
+Purpose:
+- Vite HTML entry
+
+Why needed:
+- browser page shell where React mounts
+
+
+7.30 apps/frontend/vite.config.js
+
+Purpose:
+- Vite config
+
+Why needed:
+- enables React plugin
+
+
+7.31 apps/frontend/src/main.jsx
+
+Purpose:
+- frontend runtime entrypoint
+
+Why needed:
+- mounts React app into root DOM element
+
+
+7.32 apps/frontend/src/config.js
+
+Purpose:
+- central frontend env loader
+
+Why needed:
+- avoids scattered import.meta.env access
+
+Very important detail:
+- routerAddress comes from VITE_ROUTER_ADDRESS
+- if routerAddress is empty, USDT is intentionally disabled
+
+
+7.33 apps/frontend/src/lib/formatters.js
+
+Purpose:
+- small formatting helpers for UI
+
+Why needed:
+- keeps formatting logic reusable and clean
+
+Functions:
+
+- formatCurrency(value, currency)
+  Why needed:
+  formats numbers into human-friendly USD strings
+
+- formatNumber(value, options)
+  Why needed:
+  reusable general number formatter
+
+- shortAddress(address)
+  Why needed:
+  shortens long wallet addresses for UI display
+
+
+7.34 apps/frontend/src/abis/VaultAurum4626.json
+
+Purpose:
+- minimal frontend ABI for vault interactions
+
+Why needed:
+- frontend needs to call deposit, redeem, preview, and balance methods
+
+
+7.35 apps/frontend/src/abis/StablecoinRouter.json
+
+Purpose:
+- minimal frontend ABI for USDT adapter interactions
+
+Why needed:
+- frontend must call buyWithUSDT and sellToUSDT
+
+
+7.36 apps/frontend/src/abis/ERC20.json
+
+Purpose:
+- generic token ABI for approvals and balance checks
+
+Why needed:
+- frontend interacts with USDC, USDT, and VAUR as ERC20 tokens
+
+
+7.37 apps/frontend/src/App.jsx
+
+Purpose:
+- main frontend controller
+
+Why needed:
+- centralizes wallet state, market data, quote state, portfolio state, and transaction actions
+
+This is one of the most important files in the frontend.
+
+Main state variables:
+- wallet
+- market
+- portfolio
+- form
+- quote
+- isConnecting
+- isSubmitting
+- status
+
+Important derived values:
+- deferredAmount
+- routerEnabled
+- connected
+
+Functions:
+
+- loadMarket()
+  Why needed:
+  fetches current market info from backend
+
+- refreshPortfolio(provider, account)
+  Why needed:
+  reads live chain balances and vault data for connected wallet
+
+- connectWallet()
+  Why needed:
+  requests wallet access and stores provider/signer/account
+
+- updateForm(field, value)
+  Why needed:
+  generic trade form state update helper
+
+- ensureAllowance(tokenContract, owner, spender, amount)
+  Why needed:
+  makes sure ERC20 approval exists before vault/router transactions
+
+- submitTrade()
+  Why needed:
+  central execution function for all four trade modes:
+  - buy with USDC
+  - sell to USDC
+  - buy with USDT
+  - sell to USDT
+
+Why App.jsx changed later:
+- first it rendered a single-page interface
+- later it became the routing shell for multi-page frontend
+
+
+7.38 apps/frontend/src/components/Header.jsx
+
+Purpose:
+- top navigation bar
+
+Why needed:
+- gives real website feel and page switching
+
+What it does:
+- shows brand
+- shows nav links
+- shows connect wallet button
+
+
+7.39 apps/frontend/src/components/MetricTicker.jsx
+
+Purpose:
+- top strip of protocol metrics
+
+Why needed:
+- makes app feel live and data-driven immediately
+
+What it shows:
+- gold spot
+- VAUR price
+- coverage ratio
+- current mode / chain
+
+
+7.40 apps/frontend/src/components/HeroCard.jsx
+
+Purpose:
+- large overview hero block
+
+Why needed:
+- gives the project a strong landing-page feel
+- explains product clearly at first glance
+
+What it contains:
+- main product statement
+- CTA buttons
+- VAUR visual centerpiece
+- live stats
+
+
+7.41 apps/frontend/src/components/TradePanel.jsx
+
+Purpose:
+- primary trading interface
+
+Why needed:
+- user must choose side, asset, amount, and submit transactions in one clean module
+
+Main logic:
+- side toggle
+- asset toggle
+- quick amount buttons
+- quote display
+- submit button
+- feedback message area
+
+Important detail:
+- USDT button is disabled if routerEnabled is false
+
+Why this matters:
+- USDT depends on StablecoinRouter
+- if router address is missing, clicking USDT would lead to broken transaction flow
+
+
+7.42 apps/frontend/src/components/PortfolioPanel.jsx
+
+Purpose:
+- wallet balance and value display
+
+Why needed:
+- gives connected user immediate understanding of holdings
+
+What it does:
+- if connected: shows VAUR, current value, USDC, USDT
+- if not connected: shows connect prompt
+
+
+7.43 apps/frontend/src/components/MarketPanel.jsx
+
+Purpose:
+- vault metrics card
+
+Why needed:
+- users need to understand market price and vault health, not only trade controls
+
+What it shows:
+- XAU/USD
+- VAUR price
+- vault liquidity
+- coverage ratio
+- coverage meter
+
+
+7.44 apps/frontend/src/components/StepsPanel.jsx
+
+Purpose:
+- explains user flow in simple operational steps
+
+Why needed:
+- product pages should explain process, not just offer buttons
+
+
+7.45 apps/frontend/src/pages/OverviewPage.jsx
+
+Purpose:
+- landing / overview route
+
+Why needed:
+- first impression page for product story, summary data, and high-level navigation
+
+What it combines:
+- HeroCard
+- PortfolioPanel
+- command card
+- feature band
+- explanation cards
+- StepsPanel
+
+
+7.46 apps/frontend/src/pages/TradePage.jsx
+
+Purpose:
+- dedicated trade route
+
+Why needed:
+- keeps execution focus separate from general storytelling
+
+What it contains:
+- page banner
+- TradePanel
+- MarketPanel
+- execution explanation card
+
+
+7.47 apps/frontend/src/pages/PortfolioPage.jsx
+
+Purpose:
+- dedicated portfolio route
+
+Why needed:
+- lets user focus on wallet balances and allocation
+
+What it contains:
+- portfolio banner
+- PortfolioPanel
+- allocation card
+- action prompt back to trade page
+
+
+7.48 apps/frontend/src/pages/VaultPage.jsx
+
+Purpose:
+- dedicated vault transparency route
+
+Why needed:
+- trust improves when the system explains how it works technically
+
+What it contains:
+- vault banner
+- MarketPanel
+- pricing formula card
+- protocol explanation cards
+
+
+7.49 apps/frontend/src/index.css
+
+Purpose:
+- entire frontend visual system
+
+Why needed:
+- all layout, colors, spacing, typography, and motion live here
+
+Important later redesign decisions:
+- changed to heavier fonts
+- changed to multi-page styling
+- added stronger brand system
+- added hero visuals
+- added sticky header
+- added product-card styling across pages
+
+
+8. GENERATED OUTPUTS AND WHY THEY EXIST
+
+These were not manually written, but they are part of the project state.
+
+8.1 apps/frontend/dist
+
+Purpose:
+- built frontend output generated by Vite
+
+Why it exists:
+- created after frontend production build
+
+
+8.2 packages/contracts/artifacts
+
+Purpose:
+- compiled contract ABI and metadata output from Hardhat
+
+Why it exists:
+- produced by contract compile/test flow
+
+
+8.3 packages/contracts/cache
+
+Purpose:
+- compile cache
+
+Why it exists:
+- speeds up future compiles
+
+
+9. EXPLANATION OF THE MOST IMPORTANT CROSS-FILE FLOWS
+
+9.1 Gold pricing flow
+
+Step 1:
+- backend fetches live gold price in priceService.js
+
+Step 2:
+- backend can expose it as quote data
+
+Step 3:
+- backend can also push it on-chain through oracle route and chain.js
+
+Step 4:
+- VaultAurum4626 reads oracle price and uses it in share conversion math
+
+
+9.2 Buy with USDC flow
+
+Step 1:
+- frontend user chooses USDC on Trade page
+
+Step 2:
+- frontend ensures allowance
+
+Step 3:
+- frontend calls vault.deposit()
+
+Step 4:
+- vault mints VAUR shares to user
+
+
+9.3 Sell to USDC flow
+
+Step 1:
+- frontend user enters VAUR amount
+
+Step 2:
+- frontend calls vault.redeem()
+
+Step 3:
+- vault burns/redeems shares and sends back USDC
+
+
+9.4 Buy with USDT flow
+
+Step 1:
+- user selects USDT
+
+Step 2:
+- frontend ensures allowance for router
+
+Step 3:
+- frontend calls router.buyWithUSDT()
+
+Step 4:
+- router receives USDT
+
+Step 5:
+- router deposits normalized value into vault
+
+Step 6:
+- user receives VAUR shares
+
+
+9.5 Sell to USDT flow
+
+Step 1:
+- frontend ensures VAUR allowance to router
+
+Step 2:
+- frontend calls router.sellToUSDT()
+
+Step 3:
+- router takes VAUR
+
+Step 4:
+- router redeems value from vault
+
+Step 5:
+- router pays USDT out to user
+
+
+10. WHY SOME THINGS WERE INTENTIONALLY LIMITED
+
+10.1 Why one canonical vault asset was chosen
+
+Because ERC-4626 is built around a single asset model.
+Trying to make one vault directly accept both USDC and USDT would make the standard usage messy.
+
+So the clean solution was:
+
+- vault uses USDC
+- router adapts USDT
+
+
+10.2 Why USDT button can be disabled
+
+Because without a router address, the frontend cannot safely execute USDT flow.
+So the UI intentionally prevents that path instead of letting the user reach a failing transaction.
+
+
+10.3 Why the backend has a fallback gold price
+
+Because relying only on one external API makes the whole app fragile.
+The fallback does not replace proper production price infrastructure, but it keeps the app from fully breaking during simple local testing.
+
+
+11. IMPORTANT ISSUES ENCOUNTERED DURING DEVELOPMENT
+
+11.1 Shell was initially constrained
+
+This affected project inspection, so elevated shell access had to be used for normal workspace reading.
+
+11.2 Hardhat package compatibility changed
+
+This caused toolchain friction and required pinning compatible versions.
+
+11.3 OpenZeppelin used Cancun instructions
+
+This caused compile failure until EVM target was updated.
+
+11.4 Initial frontend was functionally correct but too dashboard-like
+
+This caused the later UI redesign to multiple routes and stronger branding.
+
+
+12. WHAT YOU STILL NEED TO CONFIGURE YOURSELF
+
+To actually use the full project end to end, you still need to provide real values in env files.
+
+Main examples:
+
+- apps/frontend/.env
+- apps/backend/.env
+- packages/contracts/.env
+
+You also need:
+
+- deployed vault address
+- deployed router address if using USDT
+- deployed oracle address
+- token contract addresses
+- RPC URL
+- private key for deployment or oracle syncing if relevant
+
+
+13. WHAT WAS VERIFIED
+
+The following checks were run during the build process:
+
+- frontend production build
+- contract test suite
+- backend syntax check
+
+Results:
+
+- frontend build passed
+- contract tests passed
+- backend syntax check passed
+
+
+14. WHAT THE FINAL PRODUCT IS, IN ONE SIMPLE SENTENCE
+
+The final project is a full-stack tokenized gold MVP where a user can connect a wallet, trade into and out of a gold-priced ERC-4626 vault share called VAUR using stablecoins, inspect portfolio value, and understand the vault structure through a multi-page frontend.
+
+
+15. WHAT I WOULD PERSONALLY CALL THE MOST IMPORTANT FILES
+
+If someone wants to understand the whole project quickly, these are the best files to read first:
+
+1. packages/contracts/contracts/VaultAurum4626.sol
+2. packages/contracts/contracts/StablecoinRouter.sol
+3. apps/backend/src/lib/quoteEngine.js
+4. apps/backend/src/lib/chain.js
+5. apps/frontend/src/App.jsx
+6. apps/frontend/src/components/TradePanel.jsx
+7. apps/frontend/src/pages/OverviewPage.jsx
+8. apps/frontend/src/pages/VaultPage.jsx
+
+
+16. FINAL NOTE
+
+This project was built in layers:
+
+- first the workspace
+- then the contracts
+- then the backend
+- then the first frontend
+- then testing and fixes
+- then the multi-page UI redesign
+
+That order was important.
+
+The contracts defined the system rules.
+The backend mirrored the contract math and fetched external data.
+The frontend then used both to give users an understandable interface.
+
+If you ever want to extend this project further, the safest order is still the same:
+
+- change contracts first if business logic changes
+- then update backend math/API
+- then update frontend flows and visuals
+
+End of document.

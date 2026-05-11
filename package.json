@@ -1,0 +1,17 @@
+{
+  "name": "gold-vault-tokenizer",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:frontend": "npm --workspace apps/frontend run dev",
+    "dev:backend": "npm --workspace apps/backend run dev",
+    "build:frontend": "npm --workspace apps/frontend run build",
+    "start:backend": "npm --workspace apps/backend run start",
+    "compile:contracts": "npm --workspace packages/contracts run compile",
+    "test:contracts": "npm --workspace packages/contracts run test"
+  }
+}

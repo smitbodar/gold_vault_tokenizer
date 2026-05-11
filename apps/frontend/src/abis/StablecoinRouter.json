@@ -1,0 +1,7 @@
+[
+  "function buyWithUSDT(uint256 usdtAmount, address receiver) returns (uint256)",
+  "function sellToUSDT(uint256 shareAmount, address receiver) returns (uint256)",
+  "function previewBuyWithUSDT(uint256 usdtAmount) view returns (uint256)",
+  "function previewSellToUSDT(uint256 shareAmount) view returns (uint256)"
+]
+
