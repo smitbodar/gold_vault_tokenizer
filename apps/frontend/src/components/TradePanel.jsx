@@ -22,8 +22,10 @@ export function TradePanel({
   const quickAmounts =  ["50", "100", "250", "500"]  ;
   const numericAmount = Number(form.amount);
   const vaurBalance = Number(portfolio?.balances?.vaur || 0);
+  const activeStableBalance = Number(form.asset === "USDT" ? portfolio?.balances?.usdt || 0 : portfolio?.balances?.usdc || 0);
   const hasValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
   const exceedsVaultBalance = form.side === "sell" && hasValidAmount && numericAmount > vaurBalance;
+  const exceedsStableBalance = form.side === "buy" && hasValidAmount && numericAmount > activeStableBalance;
   const showQuoteLoader = isMarketLoading || isQuoteLoading || !quote;
 
   function renderMetric(value, suffix = "") {
@@ -36,6 +38,10 @@ export function TradePanel({
 
   function applyMaxSell() {
     onChange("amount", String(vaurBalance));
+  }
+
+  function applyMaxBuy() {
+    onChange("amount", String(activeStableBalance));
   }
 
   return (
@@ -103,6 +109,11 @@ export function TradePanel({
             {form.side === "buy" ? `${amount} ${form.asset}` : `${amount} VAUR`}
           </button>
         ))}
+        {form.side === "buy" ? (
+          <button type="button" className="quick-pill-max" onClick={applyMaxBuy} disabled={!connected}>
+            Max
+          </button>
+        ) : null}
         {form.side === "sell" ? (
           <button type="button" className="quick-pill-max" onClick={applyMaxSell} disabled={!connected}>
             Max
@@ -137,7 +148,11 @@ export function TradePanel({
         </div>
       </div>
 
-      <button className="primary-button" onClick={onSubmit} disabled={!connected || busy || !hasValidAmount || exceedsVaultBalance}>
+      <button
+        className="primary-button"
+        onClick={onSubmit}
+        disabled={!connected || busy || !hasValidAmount || exceedsVaultBalance || exceedsStableBalance}
+      >
         {busy ? "Submitting transaction..." : form.side === "buy" ? `Buy with ${form.asset}` : `Sell to ${form.asset}`}
       </button>
 
@@ -147,6 +162,7 @@ export function TradePanel({
           : "USDC interacts directly with the ERC-4626 vault for proportional minting and redemption."}
       </p>
 
+      {exceedsStableBalance ? <p className="feedback error">You can&apos;t buy with more than your {form.asset} wallet balance.</p> : null}
       {exceedsVaultBalance ? <p className="feedback error">You can&apos;t sell more than your vault balance.</p> : null}
       {status?.message ? <p className={`feedback ${status.kind}`}>{status.message}</p> : null}
     </section>

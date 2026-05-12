@@ -359,6 +359,17 @@ function App() {
       return;
     }
 
+    if (form.side === "buy") {
+      const activeStableBalance = Number(form.asset === "USDT" ? portfolio?.balances?.usdt || 0 : portfolio?.balances?.usdc || 0);
+      if (Number(form.amount) > activeStableBalance) {
+        setStatus({
+          kind: "error",
+          message: `You can't buy with more than your ${form.asset} wallet balance.`
+        });
+        return;
+      }
+    }
+
     try {
       setIsSubmitting(true);
       await loadMarket({ showLoader: false });
